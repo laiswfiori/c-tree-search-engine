@@ -7,7 +7,8 @@
 
 #include "metadados.h"
 
-#define IDX_VERSAO 2
+#define IDX_VERSAO 3
+#define IDX_TAM_LEITOR 16
 #define IDX_TAM_COLUNA 128
 #define IDX_TAM_CAMINHO 512
 
@@ -26,13 +27,14 @@ typedef enum {
 typedef struct {
     TipoArvoreIndice arvore;
     TipoChaveIndice tipo_chave;
+    char leitor[IDX_TAM_LEITOR];
     char coluna[IDX_TAM_COLUNA];
     char caminho_dados[IDX_TAM_CAMINHO];
     MetadadosArquivo metadados;
     uint64_t quantidade_nos;
 } CabecalhoIndice;
 
-/* Implementado: cria um .idx contendo somente o cabeçalho. */
+/* Cria o cabeçalho do .idx; a serialização da árvore é anexada em seguida. */
 int persistencia_criar(
     const char *caminho_idx,
     const CabecalhoIndice *cabecalho,
@@ -40,7 +42,7 @@ int persistencia_criar(
     size_t errn
 );
 
-/* Implementado: lê e valida somente o cabeçalho. */
+/* Lê e valida o cabeçalho do .idx. */
 int persistencia_ler_cabecalho(
     const char *caminho_idx,
     CabecalhoIndice *cabecalho,
@@ -48,11 +50,7 @@ int persistencia_ler_cabecalho(
     size_t errn
 );
 
-/*
- * PENDENTE: gravar os nós da árvore em pré/pós-ordem com marcadores de NULL,
- * chaves, offsets e vínculos entre filhos. Também salvar altura da AVL e cor
- * dos nós rubro-negros. A gravação precisa preservar a topologia exata.
- */
+/* Serializa a árvore usando as funções *_write_index da P1. */
 int persistencia_salvar_nos(
     const char *caminho_idx,
     const void *arvore,
@@ -62,10 +60,7 @@ int persistencia_salvar_nos(
     size_t errn
 );
 
-/*
- * PENDENTE: ler os nós gravados e reconstruir a árvore com a mesma topologia,
- * restaurando alturas/cores/offsets. Depende de funções de reconstrução da P1.
- */
+/* Reconstrói a árvore usando as funções *_read_index da P1. */
 int persistencia_carregar_nos(
     const char *caminho_idx,
     void **arvore,

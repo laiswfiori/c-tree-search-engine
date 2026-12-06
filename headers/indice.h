@@ -17,20 +17,10 @@ typedef struct {
     uint64_t recolorizacoes;
 } ContadoresArvore;
 
-/*
- * PENDENTE — P3:
- * Abrir o .idx, validar cabeçalho/versão, alocar a árvore correta e reconstruir
- * todos os nós preservando filhos, offsets, alturas AVL e cores rubro-negras.
- * Retorna Indice* em sucesso ou NULL em erro.
- */
+/* Carrega o .idx e reconstrói a árvore correspondente. */
 Indice *indice_carregar(const char *caminho_idx, char *err, size_t errn);
 
-/*
- * PENDENTE — P3:
- * Calcular metadados (tamanho + hash) do CSV indicado por `dados` e comparar
- * com os metadados armazenados no cabeçalho do índice.
- * Retorna 0 se compatível e -1 se incompatível/erro.
- */
+/* Compara tamanho e hash do CSV com o cabeçalho do índice. */
 int indice_validar_dados(
     const Indice *idx,
     const char *dados,
@@ -38,10 +28,7 @@ int indice_validar_dados(
     size_t errn
 );
 
-/*
- * PENDENTE — P3:
- * Zerar os contadores internos da árvore sem alterar nós, chaves ou offsets.
- */
+/* Define uma nova linha de base para os contadores, sem alterar a árvore. */
 void indice_zerar_contadores(Indice *idx);
 
 /*
@@ -52,20 +39,10 @@ void indice_zerar_contadores(Indice *idx);
  */
 const ITEM *indice_buscar(Indice *idx, const ITEM *procurado);
 
-/*
- * PENDENTE — P3:
- * Consultar os contadores da árvore e preencher a struct. Definir com P1 como
- * obter recolorizações (ABB/AVL podem retornar zero).
- */
+/* Retorna os contadores desde a ultima chamada a indice_zerar_contadores. */
 ContadoresArvore indice_contadores(const Indice *idx);
 
-/*
- * PENDENTE — P2:
- * Resolver dataset/leitor, inferir/validar tipo de chave, criar a árvore,
- * percorrer o CSV via indexacao_percorrer, inserir chave->offset, obter
- * metadados, gravar cabeçalho e nós no .idx.
- * Contrato de retorno: 0 sucesso; 1 erro (mantendo a convenção pedida pela P3).
- */
+/* Executa a indexacao. Retorna 0 em sucesso e 1 em erro. */
 int executar_indexacao(
     const char *leitor,
     const char *entrada,
