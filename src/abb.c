@@ -88,6 +88,9 @@ static char* read_string(FILE* fptr) {
 static NODE* read_index_rec(TipoChave type, FILE* fptr) {
   if (ferror(fptr)) return NULL;
 
+  uint8_t flags, flag_pos = 0;
+  fread(&flags, sizeof(flags), 1, fptr);
+
   void* key;
   if (type == CHAVE_NUM) {
     key = (double*) malloc(sizeof(double));
@@ -104,9 +107,6 @@ static NODE* read_index_rec(TipoChave type, FILE* fptr) {
     fread(&curr_offset, sizeof(curr_offset), 1, fptr);
     lista_inserir(res->offsets, curr_offset, 0);
   }
-  
-  uint8_t flags, flag_pos = 0;
-  fread(&flags, sizeof(flags), 1, fptr);
 
   if (get_flag(flags, &flag_pos)) res->left = read_index_rec(type, fptr);
   if (get_flag(flags, &flag_pos)) res->right = read_index_rec(type, fptr);
@@ -134,6 +134,11 @@ static bool write_index_rec(NODE* node, TipoChave type, FILE* fptr) {
   if (ferror(fptr)) return false;
   if (node == NULL) return true;
 
+  uint8_t flags = 0, flag_pos = 0;
+  set_flag(node->left != NULL, &flags, &flag_pos);
+  set_flag(node->right != NULL, &flags, &flag_pos);
+  fwrite(&flags, sizeof(flags), 1, fptr);
+
   if (type == CHAVE_NUM) fwrite((double*) node->key, sizeof(double), 1, fptr);
   else fwrite((char*) node->key, sizeof(char), strlen((char*) node->key) + 1, fptr);
 
@@ -142,11 +147,6 @@ static bool write_index_rec(NODE* node, TipoChave type, FILE* fptr) {
 
   long* offsets = lista_get_vetor(node->offsets);
   if (offsets != NULL) fwrite(offsets, sizeof(offsets[0]), offset_num, fptr);
-
-  uint8_t flags = 0, flag_pos = 0;
-  set_flag(node->left != NULL, &flags, &flag_pos);
-  set_flag(node->right != NULL, &flags, &flag_pos);
-  fwrite(&flags, sizeof(flags), 1, fptr);
 
   return write_index_rec(node->left, type, fptr) && write_index_rec(node->right, type, fptr);
 }
@@ -217,11 +217,11 @@ int abb_node_count(ABB_TREE* tree) {
 }
 
 static int height_rec(NODE* node) {
-  return node != NULL ? MAX(height_rec(node->left), height_rec(node->right)) + 1 : 0;
+  return node != NULL ? MAX(height_rec(node->left), height_rec(node->right)) + 1 : -1;
 }
 
 int abb_height(ABB_TREE* tree) {
-  return tree != NULL ? height_rec(tree->root) + 1 : -1;
+  return tree != NULL ? height_rec(tree->root) : -2;
 }
 
 int abb_insert_cmp(ABB_TREE* tree) {

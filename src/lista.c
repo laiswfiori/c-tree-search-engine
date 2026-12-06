@@ -44,8 +44,10 @@ void lista_apagar(LISTA **lista) {
   *lista = NULL;
 }
 
+//faz uma busca preliminar do offset a ser inserido
+//não faz sentido adicionar offsets duplicados a um nó
 bool lista_inserir(LISTA *lista, long offset, int pos) {
-  if (lista == NULL || offset < 0 || pos < 0) return false;
+  if (lista == NULL || offset < 0 || pos < 0 || lista_buscar(lista, offset) != -1) return false;
 
   NO *novo = malloc(sizeof(NO));
   if (novo == NULL) return false;
@@ -97,7 +99,7 @@ long *lista_get_vetor(LISTA *lista) {
 }
 
 int lista_buscar(LISTA *lista, long offset) {
-  if (lista == NULL || offset < 0) return -1;
+  if (lista == NULL || offset < 0) return -2;
 
   NO *no = lista->cabeca->prox;
   for (int pos = 0; no != NULL; pos++, no = no->prox) {

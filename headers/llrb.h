@@ -23,4 +23,6 @@ int llrb_search_cmp(LLRB_TREE*);
 int llrb_rotations(LLRB_TREE*);
 int llrb_recolors(LLRB_TREE*);
 
+void llrb_print(LLRB_TREE*);
+
 #endif // !LLRB_TREE_H
