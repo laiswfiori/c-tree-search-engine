@@ -11,28 +11,28 @@ typedef struct node_ NODE;
 
 struct avl_tree_ {
   NODE* root;
-  int insert_comparisons;
-  int search_comparisons;
-  int rotations;
   TipoChave type;
+  int insert_cmp;
+  int search_cmp;
+  int rotations;
 };
 
 struct node_ {
   void* key;
   LISTA* offsets;
+  int height;
   NODE* left;
   NODE* right;
-  int height;
 };
 
-AVL_TREE* avl_tree_create(TipoChave type) {
+AVL_TREE* avl_create(TipoChave type) {
   AVL_TREE* tree = (AVL_TREE*) malloc(sizeof(AVL_TREE));
   if (tree != NULL) {
     tree->root = NULL;
-    tree->insert_comparisons = 0;
-    tree->search_comparisons = 0;
-    tree->rotations = 0;
     tree->type = type;
+    tree->insert_cmp = 0;
+    tree->search_cmp = 0;
+    tree->rotations = 0;
   }
   return tree;
 }
@@ -46,7 +46,7 @@ static void tree_delete_rec(NODE* del) {
   free(del);
 }
 
-void avl_tree_delete(AVL_TREE** tree) {
+void avl_delete(AVL_TREE** tree) {
   if (tree == NULL || *tree == NULL) return;
 
   tree_delete_rec((*tree)->root);
@@ -59,9 +59,9 @@ NODE* node_create(void* key) {
   if (res != NULL) {
     res->key = key;
     res->offsets = lista_criar();
+    res->height = 0;
     res->left = NULL;
     res->right = NULL;
-    res->height = 0;
   }
   return res;
 }
@@ -125,7 +125,7 @@ static NODE* tree_insert_rec(NODE* node, void* key, TipoChave type, long offset,
   }
 
   int cmp = compare(key, node->key, type);
-  tree->insert_comparisons++;
+  tree->insert_cmp++;
 
   if (cmp < 0) node->left = tree_insert_rec(node->left, key, type, offset, tree);
   else if (cmp > 0) node->right = tree_insert_rec(node->right, key, type, offset, tree);
@@ -138,23 +138,21 @@ static NODE* tree_insert_rec(NODE* node, void* key, TipoChave type, long offset,
   return rebalance(node, tree);
 }
 
-//impossivel diferenciar se foi inserido ou colisao, portanto bool ao inves de int
-bool avl_tree_insert(AVL_TREE* tree, void* key, TipoChave type, long offset) {
-  if (tree == NULL || tree->type != type) return false;
+bool avl_insert(AVL_TREE* tree, void* key, TipoChave type, long offset) {
+  if (tree == NULL || tree->type != type || offset < 0) return false;
 
   return (tree->root = tree_insert_rec(tree->root, key, type, offset, tree)) != NULL;
 }
 
-LISTA* avl_tree_search(AVL_TREE* tree, void* key, TipoChave type) {
+LISTA* avl_search(AVL_TREE* tree, void* key, TipoChave type) {
   if (tree == NULL || tree->type != type) return NULL;
 
   NODE* parent = tree->root;
   int cmp;
 
   while (parent != NULL) {
-
     cmp = compare(key, parent->key, type);
-    tree->search_comparisons++;
+    tree->search_cmp++;
 
     if (cmp < 0) parent = parent->left;
     else if (cmp > 0) parent = parent->right;
@@ -168,18 +166,22 @@ static int node_count_rec(NODE* node) {
   return node != NULL ? node_count_rec(node->left) + node_count_rec(node->right) + 1 : 0;
 }
 
-int avl_tree_node_count(AVL_TREE* tree) {
+int avl_node_count(AVL_TREE* tree) {
   return tree != NULL ? node_count_rec(tree->root) : -1;
 }
 
-int avl_tree_height(AVL_TREE* tree) {
+int avl_height(AVL_TREE* tree) {
   return tree != NULL ? height(tree->root) + 1 : -1;
 }
 
-int avl_tree_insert_comparisons(AVL_TREE* tree) {
-  return tree != NULL ? tree->insert_comparisons : -1;
+int avl_insert_cmp(AVL_TREE* tree) {
+  return tree != NULL ? tree->insert_cmp : -1;
 }
 
-int avl_tree_search_comparisons(AVL_TREE* tree) {
-  return tree != NULL ? tree->search_comparisons : -1;
+int avl_search_cmp(AVL_TREE* tree) {
+  return tree != NULL ? tree->search_cmp : -1;
+}
+
+int avl_rotations(AVL_TREE* tree) {
+  return tree != NULL ? tree->rotations : -1;
 }

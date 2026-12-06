@@ -10,9 +10,9 @@ void lista_apagar(LISTA**);
 
 bool lista_inserir(LISTA*, long offset, int pos);
 
-bool lista_remover(LISTA*, int pos);
+int lista_remover(LISTA*, int pos);
 
-size_t lista_get(LISTA*, int pos);
+long lista_get(LISTA*, int pos);
 
 int lista_buscar(LISTA*, long offset);
 bool lista_vazia(LISTA*);

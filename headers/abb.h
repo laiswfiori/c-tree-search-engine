@@ -7,14 +7,15 @@
 
 typedef struct abb_tree_ ABB_TREE;
 
-ABB_TREE* abb_tree_create();
-void abb_tree_delete(ABB_TREE**);
+ABB_TREE* abb_create(TipoChave);
+void abb_delete(ABB_TREE**);
 
-bool abb_tree_insert(ABB_TREE*, void* key, TipoChave, long offset);
-LISTA* abb_tree_search(ABB_TREE*, void* key);
+int abb_insert(ABB_TREE*, void* key, TipoChave, long offset);
+LISTA* abb_search(ABB_TREE*, void* key, TipoChave);
 
-int abb_tree_node_count(ABB_TREE*);
-int abb_tree_height(ABB_TREE*);
-int abb_tree_comparisons(ABB_TREE*);
+int abb_node_count(ABB_TREE*);
+int abb_height(ABB_TREE*);
+int abb_insert_cmp(ABB_TREE*);
+int abb_search_cmp(ABB_TREE*);
 
 #endif // !ABB_TREE_H
