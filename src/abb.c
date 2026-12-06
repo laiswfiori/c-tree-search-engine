@@ -1,6 +1,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <stdint.h>
 
 #include "abb.h"
 
@@ -61,8 +62,112 @@ NODE* node_create(void* key) {
   return res;
 }
 
-static int compare(void* a, void* b, TipoChave type) {
-  return type == CHAVE_NUM ? *((int*) a) - *((int*) b) : strcmp((char*) a, (char*) b);
+static bool get_flag(uint8_t flags, uint8_t* flag_pos) {
+  return flags >> (*flag_pos)++ & true;
+}
+
+static void set_flag(bool flag, uint8_t* flags, uint8_t* flag_pos) {
+  *flags |= flag << (*flag_pos)++;
+}
+
+static char* read_string(FILE* fptr) {
+  size_t len = 0;
+  int ch;
+  while ((ch = fgetc(fptr)) != '\0') {
+    if (ch == EOF) return NULL;
+    len++;
+  }
+  char* res = malloc(sizeof(char)*(len + 1));
+
+  fseek(fptr, -(len + 1), SEEK_CUR);
+  fread(res, sizeof(char), len + 1, fptr);
+  
+  return res;
+}
+
+static NODE* read_index_rec(TipoChave type, FILE* fptr) {
+  if (ferror(fptr)) return NULL;
+
+  void* key;
+  if (type == CHAVE_NUM) {
+    key = (double*) malloc(sizeof(double));
+    fread((double*) key, sizeof(double), 1, fptr);
+  } else key = read_string(fptr);
+
+  NODE* res = node_create(key);
+
+  int offset_num;
+  fread(&offset_num, sizeof(offset_num), 1, fptr);
+
+  long curr_offset;
+  for (int i = 0; i < offset_num; i++) {
+    fread(&curr_offset, sizeof(curr_offset), 1, fptr);
+    lista_inserir(res->offsets, curr_offset, 0);
+  }
+  
+  uint8_t flags, flag_pos = 0;
+  fread(&flags, sizeof(flags), 1, fptr);
+
+  if (get_flag(flags, &flag_pos)) res->left = read_index_rec(type, fptr);
+  if (get_flag(flags, &flag_pos)) res->right = read_index_rec(type, fptr);
+
+  return res;
+}
+
+ABB_TREE* abb_read_index(const char* filename) {
+  FILE* fptr = fopen(filename, "rb");
+  if (!fptr) return NULL;
+ 
+  uint8_t flags, flag_pos = 0;
+  fread(&flags, sizeof(flags), 1, fptr);
+
+  TipoChave type = get_flag(flags, &flag_pos);
+  ABB_TREE* res = abb_create(type);
+  if (get_flag(flags, &flag_pos)) res->root = read_index_rec(type, fptr);
+
+  if (ferror(fptr)) abb_delete(&res);
+  fclose(fptr);
+  return res;
+}
+
+static bool write_index_rec(NODE* node, TipoChave type, FILE* fptr) {
+  if (ferror(fptr)) return false;
+  if (node == NULL) return true;
+
+  if (type == CHAVE_NUM) fwrite((double*) node->key, sizeof(double), 1, fptr);
+  else fwrite((char*) node->key, sizeof(char), strlen((char*) node->key) + 1, fptr);
+
+  int offset_num = lista_tamanho(node->offsets);
+  fwrite(&offset_num, sizeof(offset_num), 1, fptr);
+
+  long* offsets = lista_get_vetor(node->offsets);
+  if (offsets != NULL) fwrite(offsets, sizeof(offsets[0]), offset_num, fptr);
+
+  uint8_t flags = 0, flag_pos = 0;
+  set_flag(node->left != NULL, &flags, &flag_pos);
+  set_flag(node->right != NULL, &flags, &flag_pos);
+  fwrite(&flags, sizeof(flags), 1, fptr);
+
+  return write_index_rec(node->left, type, fptr) && write_index_rec(node->right, type, fptr);
+}
+
+bool abb_write_index(ABB_TREE* tree, const char* filename) {
+  if (tree == NULL) return false;
+  FILE* fptr = fopen(filename, "wb");
+  if (!fptr) return NULL;
+
+  uint8_t flags = 0, flag_pos = 0;
+  set_flag(tree->type, &flags, &flag_pos);
+  set_flag(tree->root != NULL, &flags, &flag_pos);
+  fwrite(&flags, sizeof(flags), 1, fptr);
+
+  bool res = write_index_rec(tree->root, tree->type, fptr);
+  fclose(fptr);
+  return res;
+}
+
+static double compare(void* a, void* b, TipoChave type) {
+  return type == CHAVE_NUM ? *((double*) a) - *((double*) b) : strcmp((char*) a, (char*) b);
 }
 
 static int tree_insert_rec(NODE* node, void* key, TipoChave type, long offset, ABB_TREE* tree) {
@@ -71,7 +176,7 @@ static int tree_insert_rec(NODE* node, void* key, TipoChave type, long offset, A
     return lista_inserir(node->offsets, offset, 0);
   }
 
-  int cmp = compare(key, node->key, type);
+  double cmp = compare(key, node->key, type);
   tree->insert_cmp++;
 
   if (cmp < 0) return tree_insert_rec(node->left, key, type, offset, tree);
@@ -89,7 +194,7 @@ LISTA* abb_search(ABB_TREE* tree, void* key, TipoChave type) {
   if (tree == NULL || tree->type != type) return NULL;
 
   NODE* parent = tree->root;
-  int cmp;
+  double cmp;
 
   while (parent != NULL) {
     cmp = compare(key, parent->key, type);
@@ -125,4 +230,22 @@ int abb_insert_cmp(ABB_TREE* tree) {
 
 int abb_search_cmp(ABB_TREE* tree) {
   return tree != NULL ? tree->search_cmp : -1;
+}
+
+void preorder_rec(NODE* node, TipoChave type) {
+  if (node == NULL) return;
+
+  if (type == CHAVE_NUM) printf("%lf: ", *((double*) node->key));
+  else printf("%s: ", (char*) node->key);
+  lista_print(node->offsets);
+
+  preorder_rec(node->left, type);
+  preorder_rec(node->right, type);
+}
+
+void abb_print(ABB_TREE* tree) {
+  if (tree == NULL) return;
+
+  printf("tipo: %s, insert_cmp: %d, search_cmp: %d\n", tree->type == CHAVE_NUM ? "CHAVE_NUM" : "CHAVE_TXT", tree->insert_cmp, tree->search_cmp);
+  preorder_rec(tree->root, tree->type);
 }

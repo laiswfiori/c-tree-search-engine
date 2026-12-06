@@ -96,8 +96,8 @@ static NODE* rotate_right(NODE* a) {
   return b;
 }
 
-static int compare(void* a, void* b, TipoChave type) {
-  return type == CHAVE_NUM ? *((int*) a) - *((int*) b) : strcmp((char*) a, (char*) b);
+static double compare(void* a, void* b, TipoChave type) {
+  return type == CHAVE_NUM ? *((double*) a) - *((double*) b) : strcmp((char*) a, (char*) b);
 }
 
 static NODE* rebalance(NODE* node, AVL_TREE* tree) {
@@ -124,7 +124,7 @@ static NODE* tree_insert_rec(NODE* node, void* key, TipoChave type, long offset,
     return node;
   }
 
-  int cmp = compare(key, node->key, type);
+  double cmp = compare(key, node->key, type);
   tree->insert_cmp++;
 
   if (cmp < 0) node->left = tree_insert_rec(node->left, key, type, offset, tree);
@@ -148,7 +148,7 @@ LISTA* avl_search(AVL_TREE* tree, void* key, TipoChave type) {
   if (tree == NULL || tree->type != type) return NULL;
 
   NODE* parent = tree->root;
-  int cmp;
+  double cmp;
 
   while (parent != NULL) {
     cmp = compare(key, parent->key, type);

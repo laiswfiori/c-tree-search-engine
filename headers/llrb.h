@@ -10,6 +10,9 @@ typedef struct llrb_tree_ LLRB_TREE;
 LLRB_TREE* llrb_create(TipoChave);
 void llrb_delete(LLRB_TREE**);
 
+LLRB_TREE* llrb_read_index(const char* filename);
+bool llrb_write_index(LLRB_TREE*, const char* filename);
+
 bool llrb_insert(LLRB_TREE*, void* key, TipoChave, long offset);
 LISTA* llrb_search(LLRB_TREE*, void* key, TipoChave);
 

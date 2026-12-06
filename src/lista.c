@@ -61,7 +61,7 @@ bool lista_inserir(LISTA *lista, long offset, int pos) {
   return true;
 }
 
-int lista_remover(LISTA* lista, int pos) {
+int lista_remover(LISTA *lista, int pos) {
   if (lista == NULL || pos < 0) return -1;
 
   NO *ante = lista->cabeca;
@@ -86,7 +86,17 @@ long lista_get(LISTA *lista, int pos) {
   return res != NULL ? res->offset : -1;
 }
 
-int lista_buscar(LISTA* lista, long offset) {
+long *lista_get_vetor(LISTA *lista) {
+  if (lista == NULL || lista->tamanho == 0) return NULL;
+
+  long* offsets = malloc(sizeof(long)*lista->tamanho);
+  
+  NO *no = lista->cabeca->prox;
+  for (int i = 0; no != NULL; i++, no = no->prox) offsets[i] = no->offset;
+  return offsets;
+}
+
+int lista_buscar(LISTA *lista, long offset) {
   if (lista == NULL || offset < 0) return -1;
 
   NO *no = lista->cabeca->prox;
@@ -96,10 +106,21 @@ int lista_buscar(LISTA* lista, long offset) {
   return -1;
 }
 
-bool lista_vazia(LISTA* lista) {
+bool lista_vazia(LISTA *lista) {
   return lista != NULL ? lista->tamanho == 0 : false;
 }
 
-int lista_tamanho(LISTA* lista) {
+int lista_tamanho(LISTA *lista) {
   return lista != NULL ? lista->tamanho : -1;
+}
+
+void lista_print(LISTA *lista) {
+  if (lista == NULL) return;
+
+  NO *no = lista->cabeca->prox;
+  while (no != NULL) {
+    printf("%ld ", no->offset);
+    no = no->prox;
+  }
+  printf("\n");
 }

@@ -10,6 +10,9 @@ typedef struct avl_tree_ AVL_TREE;
 AVL_TREE* avl_create(TipoChave);
 void avl_delete(AVL_TREE**);
 
+AVL_TREE* avl_read_index(const char* filename);
+bool avl_write_index(LLRB_TREE*, const char* filename);
+
 bool avl_insert(AVL_TREE*, void* key, TipoChave, long offset);
 LISTA* avl_search(AVL_TREE*, void* key, TipoChave);
 

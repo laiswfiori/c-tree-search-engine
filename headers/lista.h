@@ -13,9 +13,12 @@ bool lista_inserir(LISTA*, long offset, int pos);
 int lista_remover(LISTA*, int pos);
 
 long lista_get(LISTA*, int pos);
+long* lista_get_vetor(LISTA*);
 
 int lista_buscar(LISTA*, long offset);
 bool lista_vazia(LISTA*);
 int lista_tamanho(LISTA*);
+
+void lista_print(LISTA*);
 
 #endif // !LISTA_H
