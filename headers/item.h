@@ -15,9 +15,11 @@ typedef enum {
 typedef int (*VISITA_ITEM)(ITEM *item, void *ctx);
 
 ITEM* item_ler_nasa(FILE *arquivo);
+ITEM* item_ler_nasa_delim(FILE *arquivo, char delimitador);
 int item_escrever_nasa(FILE *arquivo, ITEM *item);
 
 ITEM* item_ler_ancine(FILE *arquivo);
+ITEM* item_ler_ancine_delim(FILE *arquivo, char delimitador);
 int item_escrever_ancine(FILE *arquivo, ITEM *item);
 
 ITEM* item_copiar(ITEM *item);

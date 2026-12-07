@@ -21,4 +21,6 @@ int lista_tamanho(LISTA*);
 
 void lista_print(LISTA*);
 
+bool lista_inserir_inicio(LISTA *lista, long offset);
+
 #endif // !LISTA_H

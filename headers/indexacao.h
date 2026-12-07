@@ -36,6 +36,7 @@ int indexacao_percorrer(
     const char *caminho_csv,
     const Dataset *dataset,
     const char *campo,
+    char delimitador,
     long long limite,
     PROCESSAR_CHAVE processar,
     void *contexto,

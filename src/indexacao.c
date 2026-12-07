@@ -28,6 +28,7 @@ int indexacao_percorrer(
     const char *caminho_csv,
     const Dataset *dataset,
     const char *campo,
+    char delimitador,
     long long limite,
     PROCESSAR_CHAVE processar,
     void *contexto,
@@ -94,9 +95,15 @@ int indexacao_percorrer(
         const char *valor_texto = NULL;
         long offset;
 
-        item = dataset->ler(arquivo, campo_oficial);
+        item = dataset->ler(arquivo, campo_oficial, delimitador);
 
         if (item == NULL) {
+            if (!feof(arquivo)) {
+                int erro_leitura = ferror(arquivo);
+                fclose(arquivo);
+                definir_erro(err, errn, erro_leitura ? "Erro de leitura do CSV." : "Registro CSV malformado ou memoria insuficiente.");
+                return -1;
+            }
             break;
         }
 

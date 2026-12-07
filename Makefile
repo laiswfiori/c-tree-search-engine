@@ -1,8 +1,9 @@
 CC := gcc
-CFLAGS := -std=c99 -Wall -Wextra -pedantic
+CFLAGS := -std=c99 -Wall -Wextra -pedantic -O2
+CPPFLAGS := -Iheaders
 OBJDIR := obj
-SOURCES := main.c abb.c avl.c llrb.c lista.c
-OBJECTS := $(SOURCES:%.c=$(OBJDIR)/%.o)
+SOURCES := $(wildcard src/*.c)
+OBJECTS := $(patsubst src/%.c,$(OBJDIR)/%.o,$(SOURCES))
 TARGET := trabalho
 
 all: $(TARGET)
@@ -10,8 +11,8 @@ all: $(TARGET)
 $(TARGET): $(OBJECTS)
 	$(CC) $(CFLAGS) -o $@ $(OBJECTS) -lm
 
-%.o: src/%.c | $(OBJDIR)
-	$(CC) $(CFLAGS) -Iheaders -c $< -o $(OBJDIR)/$@
+$(OBJDIR)/%.o: src/%.c | $(OBJDIR)
+	$(CC) $(CPPFLAGS) $(CFLAGS) -c $< -o $@
 
 $(OBJDIR):
 	mkdir -p $(OBJDIR)
@@ -19,4 +20,4 @@ $(OBJDIR):
 clean:
 	rm -rf $(OBJDIR) $(TARGET)
 
-.PHONY: all clean
+.PHONY: all test clean

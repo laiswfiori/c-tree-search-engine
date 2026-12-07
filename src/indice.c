@@ -9,23 +9,23 @@
 #include <stdlib.h>
 #include <string.h>
 #include <math.h>
+#include <time.h>
 
 struct indice_ {
     CabecalhoIndice cabecalho;
     void *arvore;
     const Dataset *dataset;
-    ITEM *ultimo;
     ContadoresArvore base_contadores;
 };
 
-static ITEM *ler_nasa(FILE *f, const char *c){
+static ITEM *ler_nasa(FILE *f, const char *c, char delim){
     (void) c;
-    return item_ler_nasa(f);
+    return item_ler_nasa_delim(f, delim);
 }
 
-static ITEM *ler_ancine(FILE *f, const char *c){
+static ITEM *ler_ancine(FILE *f, const char *c, char delim){
     (void) c;
-    return item_ler_ancine(f);
+    return item_ler_ancine_delim(f, delim);
 }
 
 static const char *campo_nasa(const char *c, TipoChave *t){
@@ -84,9 +84,8 @@ static int inserir(TipoChave t, double num, const char *txt, long off, void *v){
         ok = avl_insert((AVL_TREE*)c->tree,k,t,off) ? 0 : -1;
 
     else ok=llrb_insert((LLRB_TREE*)c->tree,k,t,off) ? 0 : -1;
-    /* As implementacoes atuais da P1 assumem a propriedade da chave ao criar
-       um no. Em duplicatas, elas nao a armazenam; a pequena alocacao excedente
-       e mantida para nao depender de uma busca extra que alteraria metricas. */
+    /* As árvores assumem a propriedade da chave: armazenam a chave nova e
+       liberam a cópia recebida quando a chave já existe. */
     return ok;
 }
 
@@ -119,9 +118,8 @@ static ContadoresArvore contadores_brutos(const Indice *i){
         c.rotacoes = (uint64_t) avl_rotations((AVL_TREE*)i->arvore);
     }
 
-    else { /* A P1 declara contadores de comparacoes LLRB, mas a implementacao
-              atual define acidentalmente os getters com nomes avl_*; nao os
-              chamamos para manter os arquivos da P1 intactos. */
+    else {
+        c.comparacoes = (uint64_t)(llrb_insert_cmp((LLRB_TREE*)i->arvore) + llrb_search_cmp((LLRB_TREE*)i->arvore));
         c.rotacoes=(uint64_t)llrb_rotations((LLRB_TREE*)i->arvore);
         c.recolorizacoes=(uint64_t)llrb_recolors((LLRB_TREE*)i->arvore);
     }
@@ -129,7 +127,7 @@ static ContadoresArvore contadores_brutos(const Indice *i){
     return c;
 }
 
-int executar_indexacao(const char *leitor, const char *entrada, const char *arvore, const char *chave, const char *tipo_chave, long long limite, char delimitador, const char *caminho_idx){
+int executar_indexacao(const char *leitor, const char *entrada, const char *arvore, const char *chave, const char *tipo_chave, long long limite, char delimitador, const char *caminho_idx, ResultadoIndexacao *resultado){
 
     if(!leitor || !entrada || !arvore || !chave || !tipo_chave || !caminho_idx || limite < 0){
         return 1;
@@ -173,7 +171,7 @@ int executar_indexacao(const char *leitor, const char *entrada, const char *arvo
 
     else if(strcmp(tipo_chave,"double") == 0){
         if(t != CHAVE_NUM) return 1;
-        tp = DX_CHAVE_DOUBLE;
+        tp = IDX_CHAVE_DOUBLE;
     }
 
     else if(strcmp(tipo_chave,"string") == 0){
@@ -184,35 +182,23 @@ int executar_indexacao(const char *leitor, const char *entrada, const char *arvo
     else return 1;
 
 
-    char padrao = (strcmp(leitor,"nasa") ==0 ? ',' : ';');
-    if(delimitador && delimitador != padrao) return 1; /* P1 nao oferece override do template. */
-    /* A ABB da P1 atual nao religa os filhos nem atualiza a raiz na insercao.
-       Nao gerar silenciosamente um indice ABB vazio/corrompido. */
-
-    if(a == IDX_ABB) return 1;
-
     void *tree = NULL;
-    if(a == IDX_AVL)
-        tree=avl_create(t);
-    else 
-        tree=llrb_create(t);
+    if(a == IDX_ABB) tree=abb_create(t);
+    else if(a == IDX_AVL) tree=avl_create(t);
+    else tree=llrb_create(t);
     if(!tree) return 1;
 
 
     Ctx c = {tree,a,t,tp};
     EstatisticasIndexacao st;
     char err[256];
-    if(indexacao_percorrer(entrada, d, oficial, limite, inserir, &c, &st, err, sizeof err) != 0){
+    clock_t inicio_build = clock();
+    if(indexacao_percorrer(entrada, d, oficial, delimitador, limite, inserir, &c, &st, err, sizeof err) != 0){
         destruir_arvore(&tree,a);
+        fprintf(stderr, "Falha na leitura/indexação do CSV: %s\n", err);
         return 1;
     }
-    if(a == IDX_RUBRO_NEGRA && t == CHAVE_NUM && tp == IDX_CHAVE_DOUBLE){
-        /* A comparacao numerica da LLRB da P1 retorna int a partir da diferenca
-           double; chaves fracionarias podem colidir. */
-        destruir_arvore(&tree,a);
-        return 1;
-    }
-
+    double build_ms = 1000.0 * (double)(clock() - inicio_build) / CLOCKS_PER_SEC;
 
     MetadadosArquivo m;
     if(obter_metadados_arquivo(entrada, &m, err, sizeof err) != 0){
@@ -230,14 +216,28 @@ int executar_indexacao(const char *leitor, const char *entrada, const char *arvo
     snprintf(h.caminho_dados, sizeof h.caminho_dados, "%s",entrada);
 
     h.metadados = m;
-    h.quantidade_nos = (uint64_t) (a == IDX_AVL ? avl_node_count((AVL_TREE*)tree) : llrb_node_count((LLRB_TREE*)tree));
+    h.quantidade_nos = (uint64_t) (a == IDX_ABB ? abb_node_count((ABB_TREE*)tree) : (a == IDX_AVL ? avl_node_count((AVL_TREE*)tree) : llrb_node_count((LLRB_TREE*)tree)));
 
+    clock_t inicio_save = clock();
     if(persistencia_criar(caminho_idx, &h, err, sizeof err) != 0 || persistencia_salvar_nos(caminho_idx, tree, a, tp,err, sizeof err) != 0){
+        fprintf(stderr, "Falha ao salvar índice: %s\n", err);
         destruir_arvore(&tree, a);
         remove(caminho_idx);
         return 1;
     }
-
+    double save_ms = 1000.0 * (double)(clock() - inicio_save) / CLOCKS_PER_SEC;
+    if (resultado) {
+        memset(resultado, 0, sizeof *resultado);
+        resultado->registros_lidos = (uint64_t)st.registros_lidos;
+        resultado->registros_indexados = (uint64_t)st.registros_indexados;
+        resultado->chaves_distintas = h.quantidade_nos;
+        resultado->altura = a == IDX_ABB ? abb_height((ABB_TREE*)tree) : (a == IDX_AVL ? avl_height((AVL_TREE*)tree) : llrb_height((LLRB_TREE*)tree));
+        resultado->comparacoes_insercao = (uint64_t)(a == IDX_ABB ? abb_insert_cmp((ABB_TREE*)tree) : (a == IDX_AVL ? avl_insert_cmp((AVL_TREE*)tree) : llrb_insert_cmp((LLRB_TREE*)tree)));
+        resultado->rotacoes = (uint64_t)(a == IDX_AVL ? avl_rotations((AVL_TREE*)tree) : (a == IDX_RUBRO_NEGRA ? llrb_rotations((LLRB_TREE*)tree) : 0));
+        resultado->recolorizacoes = (uint64_t)(a == IDX_RUBRO_NEGRA ? llrb_recolors((LLRB_TREE*)tree) : 0);
+        resultado->build_ms = build_ms;
+        resultado->save_index_ms = save_ms;
+    }
     destruir_arvore(&tree, a);
     return 0;
 }
@@ -276,9 +276,14 @@ int indice_validar_dados(const Indice*i, const char *p, char *e, size_t n){
 
     if(!i || !p) return -1;
     MetadadosArquivo m;
-    if(obter_metadados_arquivo(p, &m, e, n) != 0) 
+    if(obter_metadados_arquivo(p, &m, e, n) != 0)
         return -1;
-    return metadados_iguais(&m, &i->cabecalho.metadados) ? 0 : -1;
+    if (!metadados_iguais(&m, &i->cabecalho.metadados)) {
+        if (e && n) snprintf(e, n, "O arquivo de dados foi alterado ou não corresponde ao índice.");
+        return -1;
+    }
+    if (e && n) e[0] = '\0';
+    return 0;
 }
 
 void indice_zerar_contadores(Indice*i){
@@ -287,68 +292,6 @@ void indice_zerar_contadores(Indice*i){
         i->base_contadores = contadores_brutos(i);
 }
 
-const ITEM *indice_buscar(Indice *i, const ITEM *procurado){
-
-    if(!i || !procurado || !i->dataset)
-        return NULL;
-
-    void *chave = NULL;
-    double num;
-    const char *txt = NULL;
-    LISTA *offsets = NULL;
-
-    TipoChave t = (i->cabecalho.tipo_chave == IDX_CHAVE_STRING ? CHAVE_TXT : CHAVE_NUM);
-
-    if(t==CHAVE_NUM){
-        double *q = (double*) malloc(sizeof *q);
-
-        if(!q) return NULL;
-        if(!item_get_num((ITEM*)procurado, i->cabecalho.coluna, &num)){
-            free(q);
-            return NULL;
-        }
-        *q = num;
-        chave = q;
-    }
-    else {
-        txt = item_get_str((ITEM*)procurado, i->cabecalho.coluna);
-        if(!txt) return NULL;
-
-        char *q = (char*) malloc(strlen(txt)+1);
-        if(!q)return NULL;
-        
-        strcpy(q,txt);
-        chave=q;
-    }
-
-    if(i->cabecalho.arvore == IDX_ABB)
-        offsets = abb_search((ABB_TREE*)i->arvore, chave, t);
-
-    else if(i->cabecalho.arvore == IDX_AVL)
-        offsets = avl_search((AVL_TREE*)i->arvore, chave, t);
-
-    else if(i->cabecalho.arvore == IDX_RUBRO_NEGRA)
-        offsets = llrb_search((LLRB_TREE*)i->arvore, chave, t);
-
-    free(chave);
-    
-    if(!offsets) return NULL;
-
-    long off = lista_get(offsets, 0);
-    if(off < 0) return NULL;
-
-    FILE*f = fopen(i->cabecalho.caminho_dados, "rb");
-    if(!f) return NULL;
-    if(fseek(f, off, SEEK_SET) != 0){
-        fclose(f);
-        return NULL;
-    }
-
-    item_apagar(&i->ultimo);
-    i->ultimo = i->dataset->ler(f,i->cabecalho.coluna);
-    fclose(f);
-    return i->ultimo;
-}
 
 ContadoresArvore indice_contadores(const Indice*i){
 
@@ -365,8 +308,45 @@ ContadoresArvore indice_contadores(const Indice*i){
 void indice_destruir(Indice**i){
 
     if(!i || !*i) return;
-    item_apagar(&(*i)->ultimo);
     destruir_arvore(&(*i)->arvore, (*i)->cabecalho.arvore);
     free(*i);
     *i = NULL;
 }
+
+
+int indice_buscar(Indice *i, const char *valor, long **saida, size_t *quantidade) {
+    if (!i || !valor || !saida || !quantidade) return -1;
+    *saida = NULL; *quantidade = 0;
+    LISTA *lista = NULL;
+    TipoChave t = i->cabecalho.tipo_chave == IDX_CHAVE_STRING ? CHAVE_TXT : CHAVE_NUM;
+    void *chave = NULL;
+    if (t == CHAVE_NUM) {
+        char *fim = NULL;
+        double d = strtod(valor, &fim);
+        if (fim == valor || *fim != '\0' || !isfinite(d)) return -1;
+        if (i->cabecalho.tipo_chave == IDX_CHAVE_INT && floor(d) != d) return -1;
+        double *p = malloc(sizeof *p);
+        if (!p) return -1;
+        *p = d; chave = p;
+    } else {
+        char *p = malloc(strlen(valor) + 1);
+        if (!p) return -1;
+        strcpy(p, valor); chave = p;
+    }
+    if (i->cabecalho.arvore == IDX_ABB) lista = abb_search((ABB_TREE*)i->arvore, chave, t);
+    else if (i->cabecalho.arvore == IDX_AVL) lista = avl_search((AVL_TREE*)i->arvore, chave, t);
+    else lista = llrb_search((LLRB_TREE*)i->arvore, chave, t);
+    free(chave);
+    if (!lista) return 0;
+    int n = lista_tamanho(lista);
+    if (n <= 0) return 0;
+    long *v = malloc((size_t)n * sizeof *v);
+    if (!v) return -1;
+    for (int k = 0; k < n; k++) v[k] = lista_get(lista, k);
+    *saida = v; *quantidade = (size_t)n;
+    return 0;
+}
+
+const char *indice_coluna(const Indice *i) { return i ? i->cabecalho.coluna : NULL; }
+const char *indice_leitor(const Indice *i) { return i ? i->cabecalho.leitor : NULL; }
+TipoChaveIndice indice_tipo_chave(const Indice *i) { return i ? i->cabecalho.tipo_chave : 0; }

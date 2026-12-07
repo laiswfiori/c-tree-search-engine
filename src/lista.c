@@ -17,8 +17,9 @@ struct lista_ {
 
 LISTA* lista_criar() {
   LISTA *lista = (LISTA*) malloc(sizeof(LISTA));
+  if (lista == NULL) return NULL;
   NO *cabeca = (NO*) malloc(sizeof(NO));
-  if (lista == NULL || cabeca == NULL) return NULL;
+  if (cabeca == NULL) { free(lista); return NULL; }
 
   cabeca->offset = -1;
   cabeca->prox = NULL;
@@ -93,6 +94,7 @@ long *lista_get_vetor(LISTA *lista) {
 
   long* offsets = malloc(sizeof(long)*lista->tamanho);
   
+  if (offsets == NULL) return NULL;
   NO *no = lista->cabeca->prox;
   for (int i = 0; no != NULL; i++, no = no->prox) offsets[i] = no->offset;
   return offsets;
@@ -125,4 +127,18 @@ void lista_print(LISTA *lista) {
     no = no->prox;
   }
   printf("\n");
+}
+
+bool lista_inserir_inicio(LISTA *lista, long offset) {
+    if (lista == NULL || offset < 0) return false;
+
+    NO *novo = malloc(sizeof(NO));
+    if (novo == NULL) return false;
+
+    novo->offset = offset;
+    novo->prox = lista->cabeca->prox;
+    lista->cabeca->prox = novo;
+    lista->tamanho++;
+
+    return true;
 }

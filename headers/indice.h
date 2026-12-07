@@ -17,6 +17,18 @@ typedef struct {
     uint64_t recolorizacoes;
 } ContadoresArvore;
 
+typedef struct {
+    uint64_t registros_lidos;
+    uint64_t registros_indexados;
+    uint64_t chaves_distintas;
+    int altura;
+    uint64_t comparacoes_insercao;
+    uint64_t rotacoes;
+    uint64_t recolorizacoes;
+    double build_ms;
+    double save_index_ms;
+} ResultadoIndexacao;
+
 /* Carrega o .idx e reconstrói a árvore correspondente. */
 Indice *indice_carregar(const char *caminho_idx, char *err, size_t errn);
 
@@ -31,13 +43,11 @@ int indice_validar_dados(
 /* Define uma nova linha de base para os contadores, sem alterar a árvore. */
 void indice_zerar_contadores(Indice *idx);
 
-/*
- * PENDENTE — P3 / alinhamento de interface:
- * A assinatura solicitada retorna ITEM*, mas os nós atuais das árvores guardam
- * chave + LISTA de offsets, não um ITEM. Definir com P3/P1 se o retorno será
- * uma estrutura de resultado (chave + offsets) ou se será lido um ITEM do CSV.
- */
-const ITEM *indice_buscar(Indice *idx, const ITEM *procurado);
+/* Busca exata e devolve uma cópia de todos os offsets da chave encontrada. */
+int indice_buscar(Indice *idx, const char *valor, long **offsets, size_t *quantidade);
+const char *indice_coluna(const Indice *idx);
+const char *indice_leitor(const Indice *idx);
+TipoChaveIndice indice_tipo_chave(const Indice *idx);
 
 /* Retorna os contadores desde a ultima chamada a indice_zerar_contadores. */
 ContadoresArvore indice_contadores(const Indice *idx);
@@ -51,7 +61,8 @@ int executar_indexacao(
     const char *tipo_chave,
     long long limite,
     char delimitador,
-    const char *caminho_idx
+    const char *caminho_idx,
+    ResultadoIndexacao *resultado
 );
 
 /* Libera o wrapper Indice e a árvore carregada (quando a propriedade estiver definida). */

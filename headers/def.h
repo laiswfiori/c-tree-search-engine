@@ -4,7 +4,7 @@
 #include "item.h"
 
 //leitor de um dataset: le o proximo registro como ITEM (chave da coluna `campo` + offset)
-typedef ITEM* (*LEITOR_ITEM)(FILE *arquivo, const char *campo);
+typedef ITEM* (*LEITOR_ITEM)(FILE *arquivo, const char *campo, char delimitador);
 
 //procura a coluna no template do dataset: devolve o nome oficial e o tipo da chave, ou NULL
 typedef const char *(*CAMPO_ITEM)(const char *campo, TipoChave *tipo);

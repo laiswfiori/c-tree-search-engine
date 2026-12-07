@@ -59,6 +59,7 @@ struct item_ {
   int id;
   double sim;
   int crlf;
+  TEMPLATE template_local;
   const TEMPLATE *tpl;
   char *memoria;
   const char **texto;
@@ -267,7 +268,8 @@ static int dividir(char *s, char delim, char **campos, int max) {
       *w++ = '\0';
 
       if (n < max)
-        campos[n++] = w;
+        campos[n] = w;
+      n++;
     } else {
       *w++ = *s;
     }
@@ -275,7 +277,7 @@ static int dividir(char *s, char delim, char **campos, int max) {
 
   *w = '\0';
 
-  return n;
+  return aspas ? -1 : n;
 }
 
 //cria um item a partir de uma linha do arquivo
@@ -297,7 +299,8 @@ static ITEM* item_de_linha(const TEMPLATE *t, const char *linha, int crlf) {
 
   item->texto = (const char**)(item + 1);
   item->num = (double*)(item->texto + n);
-  item->tpl = t;
+  item->template_local = *t;
+  item->tpl = &item->template_local;
   item->crlf = crlf;
   item->sim = 0;
   item->id = ++proximo_id;
@@ -313,6 +316,11 @@ static ITEM* item_de_linha(const TEMPLATE *t, const char *linha, int crlf) {
   copiar(buffer, linha);
 
   int lidos = dividir(buffer, t->delim, campos, t->n_arquivo);
+  if (lidos < 0 || lidos != t->n_arquivo) {
+    free(item->memoria);
+    free(item);
+    return NULL;
+  }
 
   for (int i = 0; i < t->n; i++) {
     const COLUNA *col = &t->colunas[i];
@@ -432,12 +440,22 @@ ITEM* item_ler_nasa(FILE *arquivo) {
   return ler_item(arquivo, &TEMPLATE_NASA);
 }
 
+ITEM* item_ler_nasa_delim(FILE *arquivo, char delimitador) {
+  TEMPLATE t = TEMPLATE_NASA; t.delim = delimitador ? delimitador : t.delim;
+  return ler_item(arquivo, &t);
+}
+
 int item_escrever_nasa(FILE *arquivo, ITEM *item) {
   return escrever_item(arquivo, item);
 }
 
 ITEM* item_ler_ancine(FILE *arquivo) {
   return ler_item(arquivo, &TEMPLATE_ANCINE);
+}
+
+ITEM* item_ler_ancine_delim(FILE *arquivo, char delimitador) {
+  TEMPLATE t = TEMPLATE_ANCINE; t.delim = delimitador ? delimitador : t.delim;
+  return ler_item(arquivo, &t);
 }
 
 int item_escrever_ancine(FILE *arquivo, ITEM *item) {

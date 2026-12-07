@@ -47,6 +47,7 @@ static void tree_delete_rec(NODE* del) {
   tree_delete_rec(del->left);
   tree_delete_rec(del->right);
   lista_apagar(&del->offsets);
+  free(del->key);
   free(del);
 }
 
@@ -58,11 +59,13 @@ void llrb_delete(LLRB_TREE** tree) {
   *tree = NULL;
 }
 
-NODE* node_create(void* key) {
+static NODE* llrb_node_create(void* key) {
   NODE* res = malloc(sizeof(NODE));
+  if (res == NULL) { free(key); return NULL; }
   if (res != NULL) {
     res->key = key;
     res->offsets = lista_criar();
+    if (res->offsets == NULL) { free(res->key); free(res); return NULL; }
     res->color = RED;
     res->left = NULL;
     res->right = NULL;
@@ -78,49 +81,79 @@ static void set_flag(bool flag, uint8_t* flags, uint8_t* flag_pos) {
   *flags |= flag << (*flag_pos)++;
 }
 
-static char* read_string(FILE* fptr) {
-  size_t len = 0;
+static char* read_string(FILE* fptr, bool* ok) {
+  size_t len = 0, capacity = 32;
   int ch;
-  while ((ch = fgetc(fptr)) != '\0') {
-    if (ch == EOF) return NULL;
-    len++;
-  }
-  char* res = malloc(sizeof(char)*(len + 1));
+  char* res = malloc(capacity);
+  if (res == NULL) { *ok = false; return NULL; }
 
-  fseek(fptr, -(len + 1), SEEK_CUR);
-  fread(res, sizeof(char), len + 1, fptr);
-  
+  while ((ch = fgetc(fptr)) != '\0') {
+    if (ch == EOF) { free(res); *ok = false; return NULL; }
+    if (len + 1 >= capacity) {
+      size_t nova = capacity * 2;
+      char* temp = realloc(res, nova);
+      if (temp == NULL) { free(res); *ok = false; return NULL; }
+      res = temp;
+      capacity = nova;
+    }
+    res[len++] = (char)ch;
+  }
+  res[len] = '\0';
   return res;
 }
 
-static NODE* read_index_rec(TipoChave type, FILE* fptr) {
-  if (ferror(fptr)) return NULL;
-
+static NODE* read_index_rec(TipoChave type, FILE* fptr, bool* ok) {
   uint8_t flags, flag_pos = 0;
-  fread(&flags, sizeof(flags), 1, fptr);
-
-  void* key;
-  if (type == CHAVE_NUM) {
-    key = (double*) malloc(sizeof(double));
-    fread((double*) key, sizeof(double), 1, fptr);
-  } else key = read_string(fptr);
-
-  NODE* res = node_create(key);
-
+  void* key = NULL;
+  NODE* res = NULL;
   int offset_num;
-  fread(&offset_num, sizeof(offset_num), 1, fptr);
-
   long curr_offset;
+
+  if (!*ok || fread(&flags, sizeof(flags), 1, fptr) != 1) {
+    *ok = false;
+    return NULL;
+  }
+
+  if (type == CHAVE_NUM) {
+    double* numeric_key = malloc(sizeof(double));
+    if (numeric_key == NULL || fread(numeric_key, sizeof(double), 1, fptr) != 1) {
+      free(numeric_key);
+      *ok = false;
+      return NULL;
+    }
+    key = numeric_key;
+  } else {
+    key = read_string(fptr, ok);
+    if (!*ok) return NULL;
+  }
+
+  res = llrb_node_create(key);
+  if (res == NULL) { *ok = false; return NULL; }
+
+  if (fread(&offset_num, sizeof(offset_num), 1, fptr) != 1 || offset_num < 0) {
+    *ok = false;
+    tree_delete_rec(res);
+    return NULL;
+  }
+
   for (int i = 0; i < offset_num; i++) {
-    fread(&curr_offset, sizeof(curr_offset), 1, fptr);
-    lista_inserir(res->offsets, curr_offset, 0);
+    if (fread(&curr_offset, sizeof(curr_offset), 1, fptr) != 1 ||
+        !lista_inserir(res->offsets, curr_offset, 0)) {
+      *ok = false;
+      tree_delete_rec(res);
+      return NULL;
+    }
   }
 
   res->color = get_flag(flags, &flag_pos);
-
-  if (get_flag(flags, &flag_pos)) res->left = read_index_rec(type, fptr);
-  if (get_flag(flags, &flag_pos)) res->right = read_index_rec(type, fptr);
-
+  if (get_flag(flags, &flag_pos)) {
+    res->left = read_index_rec(type, fptr, ok);
+    if (!*ok) { tree_delete_rec(res); return NULL; }
+  }
+  if (get_flag(flags, &flag_pos)) {
+    res->right = read_index_rec(type, fptr, ok);
+    if (!*ok) { tree_delete_rec(res); return NULL; }
+  }
   return res;
 }
 
@@ -129,17 +162,18 @@ LLRB_TREE* llrb_read_index(const char* filename) {
   if (!fptr) return NULL;
 
   uint8_t flags, flag_pos = 0;
-  fread(&flags, sizeof(flags), 1, fptr);
+  bool ok = fread(&flags, sizeof(flags), 1, fptr) == 1;
+  if (!ok) { fclose(fptr); return NULL; }
 
-  TipoChave type = get_flag(flags, &flag_pos);
+  TipoChave type = (TipoChave)get_flag(flags, &flag_pos);
+  if (type != CHAVE_NUM && type != CHAVE_TXT) { fclose(fptr); return NULL; }
   LLRB_TREE* res = llrb_create(type);
+  if (res == NULL) { fclose(fptr); return NULL; }
+  if (fread(&res->rotations, sizeof(res->rotations), 1, fptr) != 1) ok = false;
+  if (ok && fread(&res->recolors, sizeof(res->recolors), 1, fptr) != 1) ok = false;
+  if (ok && get_flag(flags, &flag_pos)) res->root = read_index_rec(type, fptr, &ok);
 
-  fread(&res->rotations, sizeof(res->rotations), 1, fptr);
-  fread(&res->recolors, sizeof(res->recolors), 1, fptr);
-
-  if (get_flag(flags, &flag_pos)) res->root = read_index_rec(type, fptr);
-
-  if (ferror(fptr)) llrb_delete(&res);
+  if (!ok || ferror(fptr)) llrb_delete(&res);
   fclose(fptr);
   return res;
 }
@@ -161,7 +195,12 @@ static bool write_index_rec(NODE* node, TipoChave type, FILE* fptr) {
   fwrite(&offset_num, sizeof(offset_num), 1, fptr);
 
   long* offsets = lista_get_vetor(node->offsets);
-  if (offsets != NULL) fwrite(offsets, sizeof(offsets[0]), offset_num, fptr);
+  if (offset_num > 0 && offsets == NULL) return false;
+  if (offsets != NULL) {
+    size_t gravados = fwrite(offsets, sizeof(offsets[0]), (size_t)offset_num, fptr);
+    free(offsets);
+    if (gravados != (size_t)offset_num) return false;
+  }
 
   return write_index_rec(node->left, type, fptr) && write_index_rec(node->right, type, fptr);
 }
@@ -188,50 +227,56 @@ static int red(NODE* node) {
   return node != NULL ? node->color : BLK;
 }
 
-static NODE* rotate_left(NODE* a) {
+static NODE* rotate_left(NODE* a, LLRB_TREE* tree) {
   NODE* b = a->right;
 
   a->right = b->left;
   b->left = a;
+  if (b->color != a->color) tree->recolors++;
   b->color = a->color;
+  if (a->color != RED) tree->recolors++;
   a->color = RED;
   
   return b;
 }
 
-static NODE* rotate_right(NODE* a) {
+static NODE* rotate_right(NODE* a, LLRB_TREE* tree) {
   NODE* b = a->left;
 
   a->left = b->right;
   b->right = a;
+  if (b->color != a->color) tree->recolors++;
   b->color = a->color;
+  if (a->color != RED) tree->recolors++;
   a->color = RED;
   
   return b;
 }
 
-static void invert(NODE* node) {
-  node->color = !node->color;
-  if (node->left != NULL) node->left->color = !node->left->color;
-  if (node->right != NULL) node->right->color = !node->right->color;
+static int invert(NODE* node) {
+  int changes = 0;
+  if (node != NULL) { node->color = !node->color; changes++; }
+  if (node != NULL && node->left != NULL) { node->left->color = !node->left->color; changes++; }
+  if (node != NULL && node->right != NULL) { node->right->color = !node->right->color; changes++; }
+  return changes;
 }
 
 static int compare(void* a, void* b, TipoChave type) {
-  return type == CHAVE_NUM ? *((double*) a) - *((double*) b) : strcmp((char*) a, (char*) b);
+  if (type == CHAVE_NUM) return (*((double*)a) > *((double*)b)) - (*((double*)a) < *((double*)b));
+  return strcmp((char*)a, (char*)b);
 }
 
 static NODE* rebalance(NODE* node, LLRB_TREE* tree) {
   if (!red(node->left) && red(node->right)) {
-    node = rotate_left(node);
+    node = rotate_left(node, tree);
     tree->rotations++;
   }
   if (red(node->left) && red(node->left->left)) {
-    node = rotate_right(node);
+    node = rotate_right(node, tree);
     tree->rotations++;
   }
   if (red(node->left) && red(node->right)) {
-    invert(node);
-    tree->recolors++;
+    tree->recolors += invert(node);
   }
 
   return node;
@@ -239,8 +284,9 @@ static NODE* rebalance(NODE* node, LLRB_TREE* tree) {
 
 static NODE* tree_insert_rec(NODE* node, void* key, TipoChave type, long offset, LLRB_TREE* tree) {
   if (node == NULL) {
-    node = node_create(key);
-    lista_inserir(node->offsets, offset, 0);
+    node = llrb_node_create(key);
+    if (node == NULL) return NULL;
+    if (!lista_inserir(node->offsets, offset, 0)) { lista_apagar(&node->offsets); free(node->key); free(node); return NULL; }
     return node;
   }
 
@@ -251,6 +297,7 @@ static NODE* tree_insert_rec(NODE* node, void* key, TipoChave type, long offset,
   else if (cmp > 0) node->right = tree_insert_rec(node->right, key, type, offset, tree);
   else {
     lista_inserir(node->offsets, offset, 0);
+    free(key);
     return node;
   }
 
@@ -258,10 +305,10 @@ static NODE* tree_insert_rec(NODE* node, void* key, TipoChave type, long offset,
 }
 
 bool llrb_insert(LLRB_TREE* tree, void* key, TipoChave type, long offset) {
-  if (tree == NULL || tree->type != type || offset < 0) return false;
+  if (tree == NULL || key == NULL || tree->type != type || offset < 0) { free(key); return false; }
 
   tree->root = tree_insert_rec(tree->root, key, type, offset, tree);
-  if (tree->root != NULL) tree->root->color = BLK;
+  if (tree->root != NULL && tree->root->color != BLK) { tree->root->color = BLK; tree->recolors++; }
   return tree->root != NULL;
 }
 
@@ -269,7 +316,7 @@ LISTA* llrb_search(LLRB_TREE* tree, void* key, TipoChave type) {
   if (tree == NULL || tree->type != type) return NULL;
 
   NODE* parent = tree->root;
-  double cmp;
+  int cmp;
 
   while (parent != NULL) {
     cmp = compare(key, parent->key, type);
@@ -299,11 +346,11 @@ int llrb_height(LLRB_TREE* tree) {
   return tree != NULL ? height_rec(tree->root) : -2;
 }
 
-int avl_insert_cmp(LLRB_TREE* tree) {
+int llrb_insert_cmp(LLRB_TREE* tree) {
   return tree != NULL ? tree->insert_cmp : -1;
 }
 
-int avl_search_cmp(LLRB_TREE* tree) {
+int llrb_search_cmp(LLRB_TREE* tree) {
   return tree != NULL ? tree->search_cmp : -1;
 }
 
@@ -315,7 +362,7 @@ int llrb_recolors(LLRB_TREE* tree) {
   return tree != NULL ? tree->recolors : -1;
 }
 
-void preorder_rec(NODE* node, TipoChave type) {
+static void llrb_preorder_rec(NODE* node, TipoChave type) {
   if (node == NULL) return;
 
   if (type == CHAVE_NUM) printf("%lf", *((double*) node->key));
@@ -323,13 +370,13 @@ void preorder_rec(NODE* node, TipoChave type) {
   printf("(%c): ", node->color == BLK ? 'B' : 'R');
   lista_print(node->offsets);
 
-  preorder_rec(node->left, type);
-  preorder_rec(node->right, type);
+  llrb_preorder_rec(node->left, type);
+  llrb_preorder_rec(node->right, type);
 }
 
 void llrb_print(LLRB_TREE* tree) {
   if (tree == NULL) return;
 
   printf("tipo: %s, insert_cmp: %d, search_cmp: %d, rotations: %d, recolors: %d\n", tree->type == CHAVE_NUM ? "CHAVE_NUM" : "CHAVE_TXT", tree->insert_cmp, tree->search_cmp, tree->rotations, tree->recolors);
-  preorder_rec(tree->root, tree->type);
+  llrb_preorder_rec(tree->root, tree->type);
 }
