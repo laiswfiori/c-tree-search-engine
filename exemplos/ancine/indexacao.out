@@ -1,0 +1,30 @@
+Saídas reais das duas indexações executadas no projeto enviado.
+
+$ ['./trabalho', '--mode', 'index', '--reader', 'ancine', '--input', 'dados/salas-de-exibicao-e-complexos.csv', '--tree', 'avl', '--key', 'UF_COMPLEXO', '--index', 'indices/ancine_uf_avl.idx', '--limit', '0']
+STATUS=OK
+TREE=avl
+KEY=UF_COMPLEXO
+INPUT_RECORDS=6440
+INDEXED_RECORDS=6415
+DISTINCT_KEYS=27
+TREE_HEIGHT=5
+INSERT_COMPARISONS=22469
+ROTATIONS=16
+RECOLORS=0
+BUILD_MS=79.878
+SAVE_INDEX_MS=0.867
+
+$ ['./trabalho', '--mode', 'index', '--reader', 'ancine', '--input', 'dados/salas-de-exibicao-e-complexos.csv', '--tree', 'avl', '--key', 'SITUACAO_SALA', '--index', 'indices/ancine_situacao_avl.idx', '--limit', '0']
+STATUS=OK
+TREE=avl
+KEY=SITUACAO_SALA
+INPUT_RECORDS=6440
+INDEXED_RECORDS=6440
+DISTINCT_KEYS=4
+TREE_HEIGHT=2
+INSERT_COMPARISONS=10339
+ROTATIONS=0
+RECOLORS=0
+BUILD_MS=79.001
+SAVE_INDEX_MS=1.031
+

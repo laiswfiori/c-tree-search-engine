@@ -1,0 +1,27 @@
+Saída real da execução: STATUS=OK
+
+$ ./trabalho --mode search --reader nasa --input dados/asteroids.csv --index indices/nasa_year_avl.idx --index indices/nasa_sentry_avl.idx --query consultas/nasa_complexa.txt --output resultados/nasa_complexa.csv
+STATUS=OK
+INDEX_COUNT=2
+QUERY_KEYS=2
+SEARCH_COMPARISONS=8
+MATCHED_OFFSETS=8946
+OUTPUT_RECORDS=8675
+LOAD_INDEX_MS=6950.409
+QUERY_READ_MS=0.059
+QUERY_PARSE_MS=0.002
+SEARCH_MS=0.679
+UNION_MS=0.858
+SORT_DEDUP_MS=0.222
+FETCH_MS=36.622
+WRITE_MS=11.550
+TOTAL_MS=7002.639
+
+CSV completo gerado em: resultados/nasa_complexa.csv
+Registros de dados no CSV: 8675
+
+Cabeçalho e primeiras três linhas do CSV:
+asteroid_designation,asteroid_fullname,close_approach_date,year,month,distance_au,velocity_km_s,absolute_magnitude,days_until_approach,is_past_event,is_future_event,risk_score,panic_level,threat_category,panic_verdict,on_sentry_list,sentry_impact_prob,sentry_torino_scale,sentry_palermo_scale,sentry_diameter_km
+2020 AY1,       (2020 AY1),2020-01-01 00:54:00,2020,1,0.0211637904862387,5.62142224642355,25.3,-2119,True,False,0.3842715678519177,4,MONITOR,Worth a tweet, not worth a bunker.,False,,,,
+2019 YK,       (2019 YK),2020-01-01 02:06:00,2020,1,0.0361009647238789,7.35926278450408,24.1,-2119,True,False,0.3626201873124309,4,MONITOR,Worth a tweet, not worth a bunker.,False,,,,
+2013 EC20,       (2013 EC20),2020-01-01 03:23:00,2020,1,0.162018693203057,2.79370137646343,29.0,-2119,True,False,0.1891807254818081,2,SAFE,You're fine. Go touch grass.,True,4.7237e-07,0.0,-8.94,0.0054
