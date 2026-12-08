@@ -5,6 +5,7 @@
 #include "avl.h"
 #include "llrb.h"
 #include "def.h"
+#include "tempo.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -192,13 +193,13 @@ int executar_indexacao(const char *leitor, const char *entrada, const char *arvo
     Ctx c = {tree,a,t,tp};
     EstatisticasIndexacao st;
     char err[256];
-    clock_t inicio_build = clock();
+    double inicio_build = tempo_agora_ms();
     if(indexacao_percorrer(entrada, d, oficial, delimitador, limite, inserir, &c, &st, err, sizeof err) != 0){
         destruir_arvore(&tree,a);
         fprintf(stderr, "Falha na leitura/indexação do CSV: %s\n", err);
         return 1;
     }
-    double build_ms = 1000.0 * (double)(clock() - inicio_build) / CLOCKS_PER_SEC;
+    double build_ms = tempo_agora_ms() - inicio_build;
 
     MetadadosArquivo m;
     if(obter_metadados_arquivo(entrada, &m, err, sizeof err) != 0){
@@ -218,14 +219,14 @@ int executar_indexacao(const char *leitor, const char *entrada, const char *arvo
     h.metadados = m;
     h.quantidade_nos = (uint64_t) (a == IDX_ABB ? abb_node_count((ABB_TREE*)tree) : (a == IDX_AVL ? avl_node_count((AVL_TREE*)tree) : llrb_node_count((LLRB_TREE*)tree)));
 
-    clock_t inicio_save = clock();
+    double inicio_save = tempo_agora_ms();
     if(persistencia_criar(caminho_idx, &h, err, sizeof err) != 0 || persistencia_salvar_nos(caminho_idx, tree, a, tp,err, sizeof err) != 0){
         fprintf(stderr, "Falha ao salvar índice: %s\n", err);
         destruir_arvore(&tree, a);
         remove(caminho_idx);
         return 1;
     }
-    double save_ms = 1000.0 * (double)(clock() - inicio_save) / CLOCKS_PER_SEC;
+    double save_ms = tempo_agora_ms() - inicio_save;
     if (resultado) {
         memset(resultado, 0, sizeof *resultado);
         resultado->registros_lidos = (uint64_t)st.registros_lidos;
@@ -340,9 +341,8 @@ int indice_buscar(Indice *i, const char *valor, long **saida, size_t *quantidade
     if (!lista) return 0;
     int n = lista_tamanho(lista);
     if (n <= 0) return 0;
-    long *v = malloc((size_t)n * sizeof *v);
+    long *v = lista_get_vetor(lista);
     if (!v) return -1;
-    for (int k = 0; k < n; k++) v[k] = lista_get(lista, k);
     *saida = v; *quantidade = (size_t)n;
     return 0;
 }

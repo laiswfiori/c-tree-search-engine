@@ -1,0 +1,9 @@
+# Busca complexa (união/OU) — execute na raiz do repositório, após a indexação.
+
+Consulta: consultas/nasa_complexa.txt
+Conteúdo da consulta:
+KEY|year|2020
+KEY|on_sentry_list|True
+
+Comando:
+./trabalho --mode search --reader nasa --input dados/asteroids.csv --index indices/nasa_year_avl.idx --index indices/nasa_sentry_avl.idx --query consultas/nasa_complexa.txt --output resultados/nasa_complexa.csv

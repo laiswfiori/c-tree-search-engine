@@ -1,0 +1,8 @@
+# Busca simples — execute na raiz do repositório, após a indexação.
+
+Consulta: consultas/ancine_simples.txt
+Conteúdo da consulta:
+KEY|UF_COMPLEXO|SP
+
+Comando:
+./trabalho --mode search --reader ancine --input dados/salas-de-exibicao-e-complexos.csv --index indices/ancine_uf_avl.idx --query consultas/ancine_simples.txt --output resultados/ancine_simples.csv

@@ -1,0 +1,30 @@
+Saídas reais das duas indexações executadas no projeto enviado.
+
+$ ['./trabalho', '--mode', 'index', '--reader', 'nasa', '--input', 'dados/asteroids.csv', '--tree', 'avl', '--key', 'year', '--index', 'indices/nasa_year_avl.idx', '--limit', '0']
+STATUS=OK
+TREE=avl
+KEY=year
+INPUT_RECORDS=89227
+INDEXED_RECORDS=89227
+DISTINCT_KEYS=81
+TREE_HEIGHT=6
+INSERT_COMPARISONS=431879
+ROTATIONS=74
+RECOLORS=0
+BUILD_MS=565.976
+SAVE_INDEX_MS=4.743
+
+$ ['./trabalho', '--mode', 'index', '--reader', 'nasa', '--input', 'dados/asteroids.csv', '--tree', 'avl', '--key', 'on_sentry_list', '--index', 'indices/nasa_sentry_avl.idx', '--limit', '0']
+STATUS=OK
+TREE=avl
+KEY=on_sentry_list
+INPUT_RECORDS=89227
+INDEXED_RECORDS=89227
+DISTINCT_KEYS=2
+TREE_HEIGHT=1
+INSERT_COMPARISONS=94461
+ROTATIONS=0
+RECOLORS=0
+BUILD_MS=7101.515
+SAVE_INDEX_MS=7.655
+

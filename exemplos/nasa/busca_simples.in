@@ -1,0 +1,8 @@
+# Busca simples — execute na raiz do repositório, após a indexação.
+
+Consulta: consultas/nasa_simples.txt
+Conteúdo da consulta:
+KEY|year|2020
+
+Comando:
+./trabalho --mode search --reader nasa --input dados/asteroids.csv --index indices/nasa_year_avl.idx --query consultas/nasa_simples.txt --output resultados/nasa_simples.csv

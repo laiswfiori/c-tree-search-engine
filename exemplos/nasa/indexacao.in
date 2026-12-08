@@ -1,0 +1,6 @@
+# Reconstrução dos índices a partir do dataset original
+# Execute na raiz do repositório, após `make`.
+
+./trabalho --mode index --reader nasa --input dados/asteroids.csv --tree avl --key year --index indices/nasa_year_avl.idx --limit 0
+
+./trabalho --mode index --reader nasa --input dados/asteroids.csv --tree avl --key on_sentry_list --index indices/nasa_sentry_avl.idx --limit 0

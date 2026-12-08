@@ -1,0 +1,9 @@
+# Busca complexa (união/OU) — execute na raiz do repositório, após a indexação.
+
+Consulta: consultas/ancine_complexa.txt
+Conteúdo da consulta:
+KEY|UF_COMPLEXO|SP
+KEY|SITUACAO_SALA|EM FUNCIONAMENTO
+
+Comando:
+./trabalho --mode search --reader ancine --input dados/salas-de-exibicao-e-complexos.csv --index indices/ancine_uf_avl.idx --index indices/ancine_situacao_avl.idx --query consultas/ancine_complexa.txt --output resultados/ancine_complexa.csv

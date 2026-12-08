@@ -6,6 +6,7 @@
 #include <errno.h>
 #include <inttypes.h>
 #include "indice.h"
+#include "tempo.h"
 
 #define MAX_INDICES 64
 
@@ -55,18 +56,20 @@ static char *ler_linha(FILE *f) {
     if(n==0 && c==EOF){free(s);return NULL;} s[n]='\0'; return s;
 }
 
-static int ja_tem(const long *v, size_t n, long x) { for(size_t i=0;i<n;i++) if(v[i]==x) return 1; return 0; }
+static int comparar_offsets(const void *a, const void *b) {
+    long x = *(const long *)a, y = *(const long *)b;
+    return (x > y) - (x < y);
+}
 
-static int copiar_registro(FILE *dados, FILE *saida, long offset) {
-    if(fseek(dados,offset,SEEK_SET)!=0) return -1;
-    char *linha=ler_linha(dados); if(!linha) return -1;
-    int ok=fputs(linha,saida)!=EOF; free(linha); return ok?0:-1;
+static char *ler_registro(FILE *dados, long offset) {
+    if(fseek(dados,offset,SEEK_SET)!=0) return NULL;
+    return ler_linha(dados);
 }
 
 static int buscar(const Args *a) {
     if(!a->reader || !a->input || !a->query || !a->output || a->nindices==0) return 1;
     Indice *idx[MAX_INDICES]={0}; char err[256];
-    clock_t load_start=clock();
+    double total_start=tempo_agora_ms(), load_start=tempo_agora_ms();
     for(size_t i=0;i<a->nindices;i++) {
         idx[i]=indice_carregar(a->indices[i],err,sizeof err);
         if(!idx[i]) { fprintf(stderr,"Erro ao carregar %s: %s\n",a->indices[i],err); goto falha; }
@@ -75,42 +78,60 @@ static int buscar(const Args *a) {
         }
         for(size_t j=0;j<i;j++) if(strcmp(indice_coluna(idx[i]),indice_coluna(idx[j]))==0) { fprintf(stderr,"Forneça no máximo um índice por coluna.\n"); goto falha; }
     }
-    double load_ms=1000.0*(double)(clock()-load_start)/CLOCKS_PER_SEC;
+    double load_ms=tempo_agora_ms()-load_start;
     for(size_t i=0;i<a->nindices;i++) indice_zerar_contadores(idx[i]);
     FILE *q=fopen(a->query,"rb"), *dados=fopen(a->input,"rb"), *out=fopen(a->output,"wb");
     if(!q||!dados||!out) { fprintf(stderr,"Não foi possível abrir consulta, dados ou saída.\n"); if(q)fclose(q);if(dados)fclose(dados);if(out)fclose(out);goto falha; }
-    char *cab=ler_linha(dados); if(!cab || fputs(cab,out)==EOF) { free(cab); fclose(q);fclose(dados);fclose(out);goto falha; } free(cab);
-    long *vistos=NULL; size_t nv=0, cap=0, chaves=0, encontrados=0; clock_t search_ticks=0, tfetch=0, twrite=0;
+    char *cab=ler_linha(dados); if(!cab) { fclose(q);fclose(dados);fclose(out);goto falha; }
+    long *vistos=NULL; size_t nv=0, cap=0, chaves=0, encontrados=0;
+    double query_ms=0, parse_ms=0, search_ms=0, union_ms=0, sort_ms=0, fetch_ms=0, write_ms=0;
     char *linha;
-    while((linha=ler_linha(q))!=NULL) {
+    for(;;) {
+        double query_start=tempo_agora_ms();
+        linha=ler_linha(q);
+        query_ms += tempo_agora_ms()-query_start;
+        if(linha==NULL) break;
         size_t len=strlen(linha); while(len && (linha[len-1]=='\n'||linha[len-1]=='\r')) linha[--len]='\0';
         if(!len) {free(linha);continue;}
+        double parse_start=tempo_agora_ms();
         char *p1=strchr(linha,'|'); if(!p1 || strncmp(linha,"KEY|",4)!=0) { fprintf(stderr,"Linha de consulta inválida: %s\n",linha); free(linha); free(vistos); fclose(q);fclose(dados);fclose(out);goto falha; }
         char *col=p1+1, *p2=strchr(col,'|'); if(!p2) {fprintf(stderr,"Consulta sem valor: %s\n",linha);free(linha);free(vistos);fclose(q);fclose(dados);fclose(out);goto falha;}
         *p2='\0'; const char *valor=p2+1; chaves++;
         size_t k; for(k=0;k<a->nindices;k++) if(strcmp(indice_coluna(idx[k]),col)==0) break;
         if(k==a->nindices) {fprintf(stderr,"Não foi fornecido índice para a coluna %s.\n",col);free(linha);free(vistos);fclose(q);fclose(dados);fclose(out);goto falha;}
+        parse_ms += tempo_agora_ms()-parse_start;
         long *offs=NULL; size_t no=0;
-        clock_t search_start=clock();
+        double search_start=tempo_agora_ms();
         int busca_erro=indice_buscar(idx[k],valor,&offs,&no);
-        search_ticks += clock()-search_start;
+        search_ms += tempo_agora_ms()-search_start;
         if(busca_erro!=0) {fprintf(stderr,"Valor de consulta inválido para %s: %s\n",col,valor);free(linha);free(vistos);fclose(q);fclose(dados);fclose(out);goto falha;}
-        for(size_t z=0;z<no;z++) if(!ja_tem(vistos,nv,offs[z])) {
+        double union_start=tempo_agora_ms();
+        for(size_t z=0;z<no;z++) {
             if(nv==cap){size_t nc=cap?cap*2:64;long *v=realloc(vistos,nc*sizeof *v);if(!v){free(offs);free(linha);free(vistos);fclose(q);fclose(dados);fclose(out);goto falha;}vistos=v;cap=nc;}
             vistos[nv++]=offs[z];
         }
+        union_ms += tempo_agora_ms()-union_start;
         free(offs); free(linha);
     }
-    clock_t f0=clock();
-    /* Ordena offsets para produzir os registros na ordem original do arquivo. */
-    for(size_t i=1;i<nv;i++){long x=vistos[i];size_t j=i;while(j&&vistos[j-1]>x){vistos[j]=vistos[j-1];j--;}vistos[j]=x;}
-    for(size_t i=0;i<nv;i++) if(copiar_registro(dados,out,vistos[i])!=0){fprintf(stderr,"Falha ao recuperar registro no offset %ld.\n",vistos[i]);free(vistos);fclose(q);fclose(dados);fclose(out);goto falha;}
-    tfetch=clock()-f0; encontrados=nv;
-    clock_t w0=clock(); if(fflush(out)!=0){free(vistos);fclose(q);fclose(dados);fclose(out);goto falha;} twrite=clock()-w0;
-    free(vistos); fclose(q);fclose(dados); if(fclose(out)!=0) goto falha;
+    double sort_start=tempo_agora_ms();
+    size_t candidatos=nv;
+    if(nv>1) qsort(vistos,nv,sizeof *vistos,comparar_offsets);
+    for(size_t i=0;i<nv;i++) if(encontrados==0 || vistos[i]!=vistos[encontrados-1]) vistos[encontrados++]=vistos[i];
+    sort_ms=tempo_agora_ms()-sort_start;
+    double write_start=tempo_agora_ms(); int write_ok=fputs(cab,out)!=EOF; write_ms+=tempo_agora_ms()-write_start;
+    if(!write_ok){free(cab);free(vistos);fclose(q);fclose(dados);fclose(out);goto falha;}
+    for(size_t i=0;i<encontrados;i++) {
+        double fetch_start=tempo_agora_ms(); char *registro=ler_registro(dados,vistos[i]); fetch_ms+=tempo_agora_ms()-fetch_start;
+        if(!registro){fprintf(stderr,"Falha ao recuperar registro no offset %ld.\n",vistos[i]);free(cab);free(vistos);fclose(q);fclose(dados);fclose(out);goto falha;}
+        write_start=tempo_agora_ms(); write_ok=fputs(registro,out)!=EOF; write_ms+=tempo_agora_ms()-write_start; free(registro);
+        if(!write_ok){free(cab);free(vistos);fclose(q);fclose(dados);fclose(out);goto falha;}
+    }
+    write_start=tempo_agora_ms(); write_ok=fflush(out)==0; write_ms+=tempo_agora_ms()-write_start;
+    if(!write_ok){free(cab);free(vistos);fclose(q);fclose(dados);fclose(out);goto falha;}
+    free(cab);free(vistos); fclose(q);fclose(dados); if(fclose(out)!=0) goto falha;
     uint64_t comparacoes=0;
     for(size_t i=0;i<a->nindices;i++) comparacoes += indice_contadores(idx[i]).comparacoes;
-    printf("STATUS=OK\nINDEX_COUNT=%zu\nQUERY_KEYS=%zu\nSEARCH_COMPARISONS=%" PRIu64 "\nMATCHED_OFFSETS=%zu\nOUTPUT_RECORDS=%zu\nLOAD_INDEX_MS=%.3f\nSEARCH_MS=%.3f\nFETCH_MS=%.3f\nWRITE_MS=%.3f\nTOTAL_MS=%.3f\n",a->nindices,chaves,comparacoes,encontrados,encontrados,load_ms,1000.0*(double)search_ticks/CLOCKS_PER_SEC,1000.0*(double)tfetch/CLOCKS_PER_SEC,1000.0*(double)twrite/CLOCKS_PER_SEC,load_ms+1000.0*(double)(search_ticks+tfetch+twrite)/CLOCKS_PER_SEC);
+    printf("STATUS=OK\nINDEX_COUNT=%zu\nQUERY_KEYS=%zu\nSEARCH_COMPARISONS=%" PRIu64 "\nMATCHED_OFFSETS=%zu\nOUTPUT_RECORDS=%zu\nLOAD_INDEX_MS=%.3f\nQUERY_READ_MS=%.3f\nQUERY_PARSE_MS=%.3f\nSEARCH_MS=%.3f\nUNION_MS=%.3f\nSORT_DEDUP_MS=%.3f\nFETCH_MS=%.3f\nWRITE_MS=%.3f\nTOTAL_MS=%.3f\n",a->nindices,chaves,comparacoes,candidatos,encontrados,load_ms,query_ms,parse_ms,search_ms,union_ms,sort_ms,fetch_ms,write_ms,tempo_agora_ms()-total_start);
     for(size_t i=0;i<a->nindices;i++) indice_destruir(&idx[i]);
     return 0;
 falha:
