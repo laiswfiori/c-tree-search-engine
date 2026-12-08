@@ -14,7 +14,6 @@ struct abb_tree_ {
   TipoChave type;
   int insert_cmp;
   int search_cmp;
-  uint32_t rng;
 };
 
 struct node_ {
@@ -22,7 +21,6 @@ struct node_ {
   LISTA* offsets;
   NODE* left;
   NODE* right;
-  uint32_t priority;
 };
 
 ABB_TREE* abb_create(TipoChave type) {
@@ -32,7 +30,6 @@ ABB_TREE* abb_create(TipoChave type) {
     tree->type = type;
     tree->insert_cmp = 0;
     tree->search_cmp = 0;
-    tree->rng = UINT32_C(0x9e3779b9);
   }
   return tree;
 }
@@ -64,7 +61,6 @@ static NODE* abb_node_create(void* key) {
     if (res->offsets == NULL) { free(res->key); free(res); return NULL; }
     res->left = NULL;
     res->right = NULL;
-    res->priority = UINT32_MAX;
   }
   return res;
 }
@@ -217,34 +213,10 @@ static int compare(void* a, void* b, TipoChave type) {
   return strcmp((char*)a, (char*)b);
 }
 
-/* Randomized treap rotations keep the ordinary BST ordering while avoiding
-   the linear-height tree produced by sorted input (common in the 60k data). */
-static NODE* rotate_right(NODE* root) {
-  NODE* pivot = root->left;
-  root->left = pivot->right;
-  pivot->right = root;
-  return pivot;
-}
-
-static NODE* rotate_left(NODE* root) {
-  NODE* pivot = root->right;
-  root->right = pivot->left;
-  pivot->left = root;
-  return pivot;
-}
-
-static uint32_t next_priority(ABB_TREE* tree) {
-  uint32_t x = tree->rng;
-  x ^= x << 13; x ^= x >> 17; x ^= x << 5;
-  tree->rng = x;
-  return x;
-}
-
 static NODE* tree_insert_rec(NODE* node, void* key, TipoChave type, long offset, ABB_TREE* tree, int *ok) {
   if (node == NULL) {
     node = abb_node_create(key);
     if (node == NULL) { *ok = 0; return NULL; }
-    node->priority = next_priority(tree);
     if (!lista_inserir(node->offsets, offset, 0)) { lista_apagar(&node->offsets); free(node->key); free(node); *ok = 0; return NULL; }
     *ok = 1;
     return node;
@@ -253,13 +225,9 @@ static NODE* tree_insert_rec(NODE* node, void* key, TipoChave type, long offset,
   tree->insert_cmp++;
   if (cmp < 0) {
     node->left = tree_insert_rec(node->left, key, type, offset, tree, ok);
-    if (*ok && node->left != NULL && node->left->priority < node->priority)
-      node = rotate_right(node);
   }
   else if (cmp > 0) {
     node->right = tree_insert_rec(node->right, key, type, offset, tree, ok);
-    if (*ok && node->right != NULL && node->right->priority < node->priority)
-      node = rotate_left(node);
   }
   else {
     *ok = lista_inserir_inicio(node->offsets, offset);
@@ -302,7 +270,11 @@ int abb_node_count(ABB_TREE* tree) {
 }
 
 static int height_rec(NODE* node) {
-  return node != NULL ? MAX(height_rec(node->left), height_rec(node->right)) + 1 : -1;
+  if (node == NULL) return -1;
+
+  int left_height = height_rec(node->left);
+  int right_height = height_rec(node->right);
+  return MAX(left_height, right_height) + 1;
 }
 
 int abb_height(ABB_TREE* tree) {
